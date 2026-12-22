@@ -137,6 +137,63 @@ describe("Classrooms Router", () => {
 		});
 	});
 
+	describe("GET /classrooms/report/:classroomName", () => {
+		it("should return all students with completed and missing surveys", async () => {
+			database.query.mockResolvedValueOnce([
+				{
+					classroomName: "3C",
+					studentId: 10,
+					username: "alumno1",
+					age: 5,
+					surveyId: 101,
+					score: 12,
+					surveyCode: "A",
+					general_1: 2
+				},
+				{
+					classroomName: "3C",
+					studentId: 11,
+					username: "alumno2",
+					age: 7,
+					surveyId: null,
+					score: null,
+					surveyCode: null,
+					general_1: null
+				}
+			]);
+
+			const response = await request(app)
+				.get("/classrooms/report/3C")
+				.set("Authorization", `Bearer ${ teacherToken }`);
+
+			expect(response.status).toBe(200);
+			expect(response.body.result).toHaveLength(2);
+			expect(response.body.result[0]).toMatchObject({
+				studentId: 10,
+				surveyCode: "A",
+				general_1: 2
+			});
+			expect(response.body.result[1]).toMatchObject({
+				studentId: 11,
+				surveyId: null,
+				surveyCode: null
+			});
+
+			const reportQuery = database.query.mock.calls[0][0];
+			expect(reportQuery).toContain("LEFT JOIN surveys sur");
+			expect(reportQuery).toContain("surLatest.date DESC");
+			expect(reportQuery).toContain("CASE WHEN stu.age > 5 THEN 'B' ELSE 'A' END");
+		});
+
+		it("should return 400 if classroomName is empty", async () => {
+			const response = await request(app)
+				.get("/classrooms/report/%20")
+				.set("Authorization", `Bearer ${ teacherToken }`);
+
+			expect(response.status).toBe(400);
+		});
+	});
+
 	describe("DELETE /classrooms/:classroomName", () => {
 		it("should delete a classroom with valid data", async () => {
 			database.query.mockResolvedValueOnce({ affectedRows: 1 });

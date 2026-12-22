@@ -188,14 +188,49 @@ routerClassrooms.get("/report/:classroomName", authenticateToken, isTeacher, asy
 	let result = null;
 
 	try {
-		result =
-			await database.query("SELECT cla.name AS classroomName, stu.username, stu.age, stu.socioEconomicLevel, stu.nationalOrigin, stu.learningReadingRisk, stu.learningWritingRisk, stu.specificSupportNeeds, stu.otherSpecificSupportNeeds, stu.familyBackground, stu.learningDiagnosedDifficulties, stu.educationalSupport, stu.otherEducationalSupport, stu.firstWords, sur.score, sur.surveyCode FROM classrooms cla JOIN students stu ON stu.classroomId = cla.id JOIN surveys sur ON stu.id = sur.studentId WHERE cla.name = ? AND sur.surveyCode = 'A'", [classroomName]);
+		result = await database.query(`
+			SELECT
+				cla.name AS classroomName,
+				stu.id AS studentId,
+				stu.username,
+				stu.age,
+				stu.socioEconomicLevel,
+				stu.nationalOrigin,
+				stu.learningReadingRisk,
+				stu.learningWritingRisk,
+				stu.specificSupportNeeds,
+				stu.otherSpecificSupportNeeds,
+				stu.familyBackground,
+				stu.learningDiagnosedDifficulties,
+				stu.educationalSupport,
+				stu.otherEducationalSupport,
+				stu.firstWords,
+				sur.id AS surveyId,
+				sur.score,
+				sur.date AS surveyDate,
+				sur.surveyCode,
+				sur.*
+			FROM classrooms cla
+			JOIN students stu ON stu.classroomId = cla.id
+			LEFT JOIN surveys sur
+				ON sur.studentId = stu.id
+				AND sur.surveyCode = CASE WHEN stu.age > 5 THEN 'B' ELSE 'A' END
+				AND sur.id = (
+					SELECT surLatest.id
+					FROM surveys surLatest
+					WHERE surLatest.studentId = stu.id
+						AND surLatest.surveyCode = CASE WHEN stu.age > 5 THEN 'B' ELSE 'A' END
+					ORDER BY surLatest.date DESC, surLatest.id DESC
+					LIMIT 1
+				)
+			WHERE cla.name = ?
+			ORDER BY stu.id
+		`, [classroomName]);
 	} catch (e) {
 		return res.status(500).json({error: {type: "internalServerError", message: e}});
-	} finally {
 	}
 
-	if (result?.affectedRows === 0) {
+	if (!Array.isArray(result)) {
 		return res.status(404).json({error: {classroom: "classrooms.report.error.notExist"}});
 	}
 
